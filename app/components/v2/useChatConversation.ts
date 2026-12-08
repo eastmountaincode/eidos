@@ -36,6 +36,7 @@ export function useChatConversation() {
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState('');
   const [online, setOnline] = useState(false);
+  const [localOnline, setLocalOnline] = useState(false);
   const [sending, setSending] = useState(false);
   const sendingRef = useRef(false);
   const [pending, setPending] = useState<PendingMessage | null>(null);
@@ -100,6 +101,7 @@ export function useChatConversation() {
         if (initial) setHasOlder(result.has_more);
         catchUp = !initial && result.has_more;
         setOnline(result.agent_online);
+        setLocalOnline(result.local_online === true);
         loadedRef.current = true;
         setLoaded(true);
         setError('');
@@ -163,5 +165,5 @@ export function useChatConversation() {
     finally { setLoadingOlder(false); }
   }
 
-  return { turns, loaded, error, online, sending, pending, hasOlder, loadingOlder, settings, changeSettings, send, loadOlder };
+  return { turns, loaded, error, online, localOnline, sending, pending, hasOlder, loadingOlder, settings, changeSettings, send, loadOlder };
 }

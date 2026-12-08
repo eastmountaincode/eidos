@@ -14,4 +14,4 @@ export type ChatTurn = {
   updated_at: string;
 };
 
-export type ChatHistory = { turns: ChatTurn[]; has_more: boolean; agent_online: boolean };
+export type ChatHistory = { turns: ChatTurn[]; has_more: boolean; agent_online: boolean; local_online?: boolean };

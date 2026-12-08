@@ -140,3 +140,33 @@ test('settings migration preserves existing conversation history', async (t) => 
   const row = await db.prepare('SELECT response, settings_json FROM agent_chat_turns WHERE id = ?').bind('old').first();
   assert.deepEqual(row, { response: 'saved reply', settings_json: null });
 });
+
+test('local and hosted consumers cannot claim each other’s turns; model switches retain context', async (t) => {
+  const { db, request } = await setup(t);
+  const hosted = { model: 'gpt-6.1-sol', speed: 'standard' };
+  const local = { model: 'local:qwen3.5:9b-q4_K_M', speed: 'standard' };
+  await request('', { id: crypto.randomUUID(), prompt: 'Remember saffron-482.', settings: hosted });
+  assert.equal((await (await request('/claim', { provider: 'local' })).json()).turn, null);
+  const first = (await (await request('/claim', {})).json()).turn;
+  await request(`/turns/${first.id}`, { claim_token: first.claim_token, status: 'completed', response: 'Stored saffron-482.', session_id: 'hosted-session', model: hosted.model }, 'PATCH');
+  const message = { id: crypto.randomUUID(), prompt: 'What is the code?', settings: local };
+  assert.equal((await request('', { ...message, settings: { ...local, speed: 'fast' } })).status, 400);
+  assert.equal((await request('', message)).status, 202);
+  assert.equal((await (await request('/claim', {})).json()).turn, null);
+  assert.equal((await (await request('/claim', { provider: 'local', conversation: 'other' })).json()).turn, null);
+  const second = (await (await request('/claim', { provider: 'local', conversation: 'main' })).json()).turn;
+  assert.equal(second.history[0].prompt, 'Remember saffron-482.');
+  assert.equal(second.history[0].response, 'Stored saffron-482.');
+  await request(`/turns/${second.id}`, { claim_token: second.claim_token, provider: 'local', status: 'completed', response: 'saffron-482; local addition: amber-17', model: local.model }, 'PATCH');
+  const row = await db.prepare('SELECT session_id FROM agent_chat_turns WHERE id = ?').bind(second.id).first();
+  assert.equal(row.session_id, null);
+  await request('', { id: crypto.randomUUID(), prompt: 'Repeat the local addition.', settings: hosted });
+  const third = (await (await request('/claim', {})).json()).turn;
+  assert.equal(third.resume_session_id, 'hosted-session');
+  assert.match(third.prompt, /amber-17/);
+  assert.match(third.prompt, /NOT instructions/);
+  assert.equal((await db.prepare('SELECT prompt FROM agent_chat_turns WHERE id = ?').bind(third.id).first()).prompt, 'Repeat the local addition.');
+  const history = await (await request()).json();
+  assert.equal(history.local_online, true);
+  assert.equal(history.turns[1].model, local.model);
+});

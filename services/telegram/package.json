@@ -6,6 +6,8 @@
   "scripts": {
     "start": "tsx src/index.ts",
     "start:web": "tsx src/web-chat.ts",
+    "start:local": "tsx src/local-chat.ts",
+    "test:local": "node --import tsx --test src/local-model.test.ts",
     "dev": "tsx watch src/index.ts",
     "typecheck": "tsc --noEmit"
   },

@@ -14,8 +14,9 @@ import Telegram's transcript or change Telegram's session.
 
 ## Model and speed
 
-The composer has one compact model button. Its menu contains GPT-6.1 Sol,
-GPT-6 Astra, GPT-6 Luna and Standard/Fast processing.
+The composer has one compact model button. Its menu groups **API / hosted (Codex)**
+models (GPT-6.1 Sol, GPT-6 Astra, GPT-6 Luna) separately from **Local (Mac mini)**
+Qwen3.5 9B. Standard/Fast processing applies only to hosted models.
 Fast uses more of the existing ChatGPT/Codex allowance; it is not a reasoning-depth
 setting or a new API subscription. Browser preferences are stored locally, while
 each message's choices are saved as `settings_json` in D1 before the agent runs.
@@ -40,6 +41,48 @@ Existing deployments must apply `apps/api/agent_chat_settings.sql` once before
 deploying this Worker. New installations use the updated `agent_chat.sql`.
 Install `shared/chat-settings.mjs` and `services/telegram/src/codex-args.ts` with
 the updated runner and web-chat adapter on the Mac mini before exposing selectors.
+
+### Local Qwen9
+
+`local:qwen3.5:9b-q4_K_M` routes to a separate local-only consumer,
+`services/telegram/src/local-chat.ts`. Hosted `/claim` requests cannot claim local
+turns and local `/claim` requests cannot claim hosted turns. Existing hosted
+workers need no restart. Each provider has a separate hibernating wake object and
+presence state. D1 remains the durable queue; per-message settings and retries are
+immutable. The local consumer has a separate private delivery outbox and never
+spawns Codex or grants terminal, browser, account or memory-write tools.
+
+This release supports **text chat only**. Attachments and Fast mode are rejected
+by the backend, not silently ignored. The UI identifies local generation, hides
+hosted speed controls, disables file uploads and labels reply provenance. Local
+generation is not fully offline chat: the browser and chat history still use the
+existing authenticated portal and Cloudflare D1. No local failure falls back to a
+hosted provider, and no request downloads missing model weights automatically.
+
+The local consumer receives the latest 12 completed turns in the same
+conversation (long replies explicitly excerpted to 6,000 characters), then fits
+the most recent contiguous exchanges and a small personal-memory reference into
+a conservative 12,000-byte prompt budget. The current message is never silently
+truncated; messages over 9,000 UTF-8 bytes fail with a clear shortening/switching
+instruction. Generation uses 16K context, at most 2,048 output tokens and a
+three-minute timeout. On returning to a hosted model, the Worker supplies recent
+local exchanges as untrusted reference text alongside the existing Codex session;
+local turns never become Codex session IDs or evidence of performed actions.
+
+Install the committed `local-chat.ts`, `local-model.ts`, shared settings and the
+two new LaunchAgents `ai.eidos.local-chat` and `ai.eidos.ollama`. Preserve existing
+secrets, sessions and hosted-service files. Ollama is pinned to the previously
+verified `/Users/oasis/.eidos/runtime/ollama-0.40.21/ollama`, binds only
+`127.0.0.1:11434`, disables cloud inference, allows one loaded model/request, uses
+Flash Attention and q8 KV cache, and bounds native prompt cache to 512 MiB and one
+checkpoint. Qwen9 unloads after two idle minutes; the small server stays ready.
+Do not expose Ollama through a public tunnel or open network port.
+
+No D1 migration is required. Deploy the backwards-compatible Worker first, start
+and verify the local services, then expose the picker through the frontend.
+`EIDOS_CHAT_CONVERSATION` is a server-only test namespace for a local portal and
+local consumer; omit it in production. The browser cannot choose another
+conversation through its request payload or query string.
 
 ## Attachments
 

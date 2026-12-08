@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>ai.eidos.ollama</string>
+  <key>ProgramArguments</key><array><string>/Users/oasis/.eidos/runtime/ollama-0.40.21/ollama</string><string>serve</string></array>
+  <key>RunAtLoad</key><true/><key>KeepAlive</key><true/><key>ThrottleInterval</key><integer>30</integer>
+  <key>Umask</key><integer>63</integer>
+  <key>EnvironmentVariables</key><dict>
+    <key>OLLAMA_HOST</key><string>127.0.0.1:11434</string>
+    <key>OLLAMA_NO_CLOUD</key><string>1</string>
+    <key>OLLAMA_MAX_LOADED_MODELS</key><string>1</string>
+    <key>OLLAMA_NUM_PARALLEL</key><string>1</string>
+    <key>OLLAMA_CONTEXT_LENGTH</key><string>16384</string>
+    <key>OLLAMA_FLASH_ATTENTION</key><string>1</string>
+    <key>OLLAMA_KV_CACHE_TYPE</key><string>q8_0</string>
+    <key>LLAMA_ARG_CACHE_RAM</key><string>512</string>
+    <key>LLAMA_ARG_CTX_CHECKPOINTS</key><string>1</string>
+  </dict>
+  <key>StandardOutPath</key><string>/Users/oasis/.eidos/logs/ollama.log</string>
+  <key>StandardErrorPath</key><string>/Users/oasis/.eidos/logs/ollama.err.log</string>
+</dict></plist>
