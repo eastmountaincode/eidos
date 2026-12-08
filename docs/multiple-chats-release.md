@@ -1,15 +1,18 @@
 # Separate chats
 
-Chats live in the app's left sidebar, with **New chat** and a pencil/rename
+Chats live in a dedicated sidebar inside the Chat section, with **New chat** and a pencil/rename
 control on each row. There is no chat chooser dropdown or conversation header.
 Chats are ordered newest-created first, with paged access to earlier chats;
 there is no sort selector. Names come from the first message, and any chat can
 be renamed without opening it or changing the active conversation. The original
 conversation stays at `main`, shown as Main chat; no turns are moved or deleted.
 
-Desktop uses one persistent 240px sidebar, not a second chat-only panel. Mobile
-uses the existing navigation button to open a modal sidebar, with focus trapping,
-Escape/close and focus restoration. The existing compact mobile app bar remains;
+The original 176px application sidebar contains Chat, Messages, Sources and
+Settings. Only the Chat route mounts the separate 220px chat sidebar; Messages
+and Sources have neither chat controls nor chat-list fetches. Mobile has a
+Chat-owned **Chats** button in the existing app bar, opening its own modal drawer
+with focus trapping, Escape/close and focus restoration. App navigation remains
+separate. The generic app-bar action slot is empty on other sections;
 the redundant conversation-specific header is removed on all screen sizes.
 
 Each chat has a stable URL (`/?chat=chat-UUID`), paged persistent history,
@@ -27,7 +30,7 @@ cloud fallback, scheduling, or a new harness, and does not change local limits.
 
 ## Sidebar-only update (2026-12-08)
 
-The sidebar change is frontend-only; no D1 migration, Worker deployment, runner
+The sidebar changes and section-scope correction are frontend-only; no D1 migration, Worker deployment, runner
 restart, model download or history rewrite is needed. Run the build and tests
 below, commit/push through Git integration, then verify the canonical deployment
 with `node --import tsx scripts/verify-local-chat-production.mjs`. That production
@@ -67,6 +70,9 @@ switching and hosted/local context separation, reload, browser back, renaming,
 and lost-acknowledgement recovery without duplicate sends. Sidebar tests also
 cover newest-first ordering and long-list pagination, inactive-chat renaming,
 rename failure/retry/cancel, mobile drawer focus, and absence of the old header.
+The shared section-scope check visits Messages and Sources through app navigation,
+asserts no chat list/control/request exists there (including on focus/refresh),
+checks the restored app-sidebar width, and returns to Chat with its draft intact.
 Its queue completions
 are test fixtures, not claims about model intelligence. Local model inference is
 verified separately against the real Mac mini consumer. Physical iPhone behavior

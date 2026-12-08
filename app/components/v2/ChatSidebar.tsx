@@ -19,7 +19,7 @@ async function requestChats<T>(method = 'GET', body?: unknown, before?: number):
   return data;
 }
 
-export function ChatSidebar({ conversationId, onNavigate }: { conversationId: string | null; onNavigate: () => void }) {
+export function ChatSidebar({ conversationId, onNavigate }: { conversationId: string; onNavigate: () => void }) {
   const router = useRouter();
   const [chats, setChats] = useState<Conversation[]>([]);
   const [hasMore, setHasMore] = useState(false);

@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { chromium, webkit, devices } from 'playwright';
+import { verifyChatSectionScope } from './chat-section-scope-check.mjs';
 
 const { Miniflare } = createRequire(new URL('../apps/api/package.json', import.meta.url))('miniflare');
 const mf = new Miniflare({ modules: true, modulesRoot: new URL('..', import.meta.url).pathname,
@@ -16,7 +17,7 @@ const mf = new Miniflare({ modules: true, modulesRoot: new URL('..', import.meta
   durableObjects: { MESSAGE_JOB_WAKE: { className: 'MessageJobWake', useSQLite: true } },
 });
 const db = await mf.getD1Database('DB');
-for (const file of ['agent_chat.sql', 'agent_chat_conversations.sql']) {
+for (const file of ['agent_chat.sql', 'agent_chat_conversations.sql', 'source_entries.sql']) {
   for (const sql of (await readFile(new URL(`../apps/api/${file}`, import.meta.url), 'utf8')).split(';').map(s => s.trim()).filter(Boolean)) await db.prepare(sql).run();
 }
 await db.prepare(`INSERT INTO agent_chat_turns (id, conversation_id, prompt, response, status, session_id)
@@ -51,6 +52,7 @@ try {
       const context = await browser.newContext(options);
       await context.addCookies([{ name: 'eidos_portal', value: session, url: base }]);
       const page = await context.newPage();
+      await page.route('**/api/messages?*', route => route.fulfill({ json: { status: 'active', topConversations: [] } }));
       const errors = [];
       page.on('pageerror', error => errors.push(error.message));
       const picker = page.getByRole('button', { name: /^Model and speed:/ });
@@ -67,7 +69,7 @@ try {
       }
       async function sidebar() {
         if (name === 'mobile-webkit' && !await page.getByRole('dialog').isVisible()) {
-          await page.getByRole('button', { name: 'Open navigation', exact: true }).click();
+          await page.getByRole('button', { name: 'Open chats', exact: true }).click();
         }
         await page.getByRole('navigation', { name: 'Chats', exact: true }).waitFor();
         return page.getByRole('navigation', { name: 'Chats', exact: true });
@@ -233,9 +235,10 @@ try {
       if (name === 'mobile-webkit') {
         await page.keyboard.press('Escape');
         await page.getByRole('dialog').waitFor({ state: 'hidden' });
-        assert.ok(await page.getByRole('button', { name: 'Open navigation', exact: true }).evaluate(el => el === document.activeElement));
+        assert.ok(await page.getByRole('button', { name: 'Open chats', exact: true }).evaluate(el => el === document.activeElement));
         await page.screenshot({ path: join(tmpdir(), 'eidos-sidebar-mobile-conversation.png') });
       }
+      await verifyChatSectionScope(page, name === 'mobile-webkit', ready);
       // A long list is independently scrollable and still exposes every older chat.
       for (let i = 0; i < 55; i++) await agent('/conversations', { id: `chat-${crypto.randomUUID()}` });
       await page.reload(); await ready(); await sidebar();
@@ -251,7 +254,7 @@ try {
       await ready(); await page.getByText('Original answer preserved', { exact: true }).waitFor();
       console.log(JSON.stringify({ browser: name, isolatedChats: 2, mainPreserved: true, modelSwitch: true, drafts: true,
         backgroundReplyIsolation: true, renameReload: true, browserBack: true,
-        sidebar: true, headerRemoved: true, renameInactiveChat: true, renameFailureRecovery: true, chronologicalPagination: true,
+        sidebar: true, sectionScoped: true, appSidebarRestored: true, headerRemoved: true, renameInactiveChat: true, renameFailureRecovery: true, chronologicalPagination: true,
         ...(name === 'desktop' ? { draftAttachmentIsolation: true, lostAcknowledgementRecovery: true } : {}), dimensions, errors }));
     } finally { await browser.close(); }
   }

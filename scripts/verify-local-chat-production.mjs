@@ -6,6 +6,7 @@ import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import dotenv from '../services/telegram/node_modules/dotenv/lib/main.js';
 import { chromium, webkit, devices } from 'playwright';
+import { verifyChatSectionScope } from './chat-section-scope-check.mjs';
 
 const base = 'https://eidos.andrew-boylan.com';
 const env = dotenv.parse(await readFile(join(homedir(), '.eidos/.env')));
@@ -48,7 +49,7 @@ try {
   await page.keyboard.press('Escape');
   assert.equal(await page.getByRole('button', { name: 'Choose chat', exact: true }).count(), 0);
   assert.equal(await page.locator('section[aria-label="Chat"] header').count(), 0);
-  if (name === 'mobile-webkit') await page.getByRole('button', { name: 'Open navigation', exact: true }).click();
+  if (name === 'mobile-webkit') await page.getByRole('button', { name: 'Open chats', exact: true }).click();
   const sidebar = page.getByRole('navigation', { name: 'Chats', exact: true });
   await sidebar.getByRole('button', { name: 'New chat', exact: true }).waitFor();
   await sidebar.getByRole('link', { name: 'Main chat', exact: true }).waitFor();
@@ -63,8 +64,12 @@ try {
     await page.keyboard.press('Escape');
     await page.getByRole('dialog').waitFor({ state: 'hidden' });
   }
+  await verifyChatSectionScope(page, name === 'mobile-webkit', () => page.waitForFunction(() => {
+    const button = document.querySelector('button[aria-label^="Model and speed:"]');
+    return button && !button.disabled;
+  }));
   assert.deepEqual(errors, []);
-  console.log(JSON.stringify({ canonical: base, browser: name, signedInNormally, sidebar: 'passed', headerRemoved: true, groups: 'passed', qwenChoice: 'passed', dimensions,
+  console.log(JSON.stringify({ canonical: base, browser: name, signedInNormally, sidebar: 'passed', sectionScoped: true, appSidebarRestored: true, headerRemoved: true, groups: 'passed', qwenChoice: 'passed', dimensions,
     localOnline: history.local_online, hostedOnline: history.agent_online, chatApiStatus: response.status(),
     chatWrites: 0, errors }));
 } finally { await browser.close(); }
