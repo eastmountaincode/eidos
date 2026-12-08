@@ -100,6 +100,7 @@ try {
       if (!live) assert.ok(await page.getByText('Local runner offline', { exact: true }).isVisible());
       await page.reload();
       await page.getByRole('button', { name: /Model and speed: Qwen3.5 9B · Local/ }).waitFor();
+      await page.waitForFunction(() => !document.querySelector('button[aria-label^="Model and speed:"]')?.disabled);
       async function select(model) {
         await picker.click(); await page.getByRole('menuitemradio', { name: model, exact: true }).click();
         await page.keyboard.press('Escape');
@@ -141,11 +142,15 @@ try {
       await select('Qwen3.5 9B');
       await page.reload();
       await page.getByRole('button', { name: /Model and speed: Qwen3.5 9B · Local/ }).waitFor();
+      await page.waitForFunction(() => !document.querySelector('button[aria-label^="Model and speed:"]')?.disabled);
+      if (live) assert.equal(await page.locator('li[id^="turn-"]').count(), 5, 'All saved integration turns must render after refresh.');
       const dimensions = await page.evaluate(() => ({ viewport: innerWidth, width: document.documentElement.scrollWidth,
         composerFont: getComputedStyle(document.querySelector('textarea')).fontSize }));
       assert.ok(dimensions.width <= dimensions.viewport);
       assert.equal(dimensions.composerFont, '16px');
       assert.deepEqual(errors, []);
+      await picker.click();
+      await page.getByText('Local · Mac mini', { exact: true }).waitFor();
       await page.screenshot({ path: join(tmpdir(), `eidos-qwen9-${name}.png`) });
       console.log(JSON.stringify({ browser: name, live, conversation, groups: 'passed', localFastHidden: true,
         filesDisabled: true, preferenceReload: 'passed', dimensions, errors }));
