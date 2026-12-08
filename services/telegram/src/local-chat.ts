@@ -2,7 +2,7 @@ import { mkdir, readFile, rename, writeFile, unlink } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { config } from './config.js';
-import { parseChatSettings, isLocalChatModel } from '../../../shared/chat-settings.mjs';
+import { parseLocalChatSettings } from '../../../shared/local-chat-settings.mjs';
 import { parseAttachments } from '../../../shared/chat-attachments.mjs';
 import { WakeChannel } from './wake-channel.js';
 import { buildLocalMessages, generateLocalReply, readLocalMemory, LocalChatError, type LocalHistory } from './local-model.js';
@@ -61,8 +61,7 @@ async function processTurn(turn: Turn) {
       }).finally(() => { updating = false; });
   }, 2000);
   try {
-    const settings = parseChatSettings(JSON.parse(turn.settings_json));
-    if (!isLocalChatModel(settings.model)) throw new LocalChatError('This model is not supported by the local runner.');
+    parseLocalChatSettings(JSON.parse(turn.settings_json));
     if (parseAttachments(JSON.parse(turn.attachments_json || '[]')).length) throw new LocalChatError('Qwen9 currently supports text chat only.');
     const memory = await readLocalMemory(config.workspacePath, config.messages.workerUrl || '', config.messages.apiToken || '', signal);
     const messages = buildLocalMessages(turn.prompt, turn.history, memory);

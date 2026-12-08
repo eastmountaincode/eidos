@@ -69,9 +69,11 @@ three-minute timeout. On returning to a hosted model, the Worker supplies recent
 local exchanges as untrusted reference text alongside the existing Codex session;
 local turns never become Codex session IDs or evidence of performed actions.
 
-Install the committed `local-chat.ts`, `local-model.ts`, shared settings and the
+Install the committed `local-chat.ts`, `local-model.ts`, new `shared/local-chat-settings.*` contract and the
 two new LaunchAgents `ai.eidos.local-chat` and `ai.eidos.ollama`. Preserve existing
-secrets, sessions and hosted-service files. Ollama is pinned to the previously
+secrets, sessions, hosted catalog and hosted-service files. The local consumer's
+settings module is independent so installing it cannot overwrite unreleased
+hosted-model choices in the live checkout. Ollama is pinned to the previously
 verified `/Users/oasis/.eidos/runtime/ollama-0.40.21/ollama`, binds only
 `127.0.0.1:11434`, disables cloud inference, allows one loaded model/request, uses
 Flash Attention and q8 KV cache, and bounds native prompt cache to 512 MiB and one

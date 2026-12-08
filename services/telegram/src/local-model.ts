@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { localChatModel } from '../../../shared/chat-settings.mjs';
+import { localChatModel } from '../../../shared/local-chat-settings.mjs';
 
 export type LocalHistory = { seq: number; prompt: string; response: string; response_truncated?: number; model?: string | null };
 export type LocalMessage = { role: 'system' | 'user' | 'assistant'; content: string };

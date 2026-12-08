@@ -151,6 +151,10 @@ test('local and hosted consumers cannot claim each other’s turns; model switch
   await request(`/turns/${first.id}`, { claim_token: first.claim_token, status: 'completed', response: 'Stored saffron-482.', session_id: 'hosted-session', model: hosted.model }, 'PATCH');
   const message = { id: crypto.randomUUID(), prompt: 'What is the code?', settings: local };
   assert.equal((await request('', { ...message, settings: { ...local, speed: 'fast' } })).status, 400);
+  const file = { id: crypto.randomUUID(), name: 'a.txt', size: 1, type: 'text/plain', sha256: 'a'.repeat(64) };
+  const rejectedFile = await request('', { ...message, attachments: [file] });
+  assert.equal(rejectedFile.status, 400);
+  assert.match((await rejectedFile.json()).error, /text only/);
   assert.equal((await request('', message)).status, 202);
   assert.equal((await (await request('/claim', {})).json()).turn, null);
   assert.equal((await (await request('/claim', { provider: 'local', conversation: 'other' })).json()).turn, null);

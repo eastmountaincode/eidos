@@ -1,13 +1,13 @@
 // Verified with real replies on the Mac mini using Codex 0.159.3 on 2026-10-01.
 // Keep this allowlist shared by the browser, queue and runner.
+import { localChatModel, isLocalChatModel } from './local-chat-settings.mjs';
+export { localChatModel, isLocalChatModel } from './local-chat-settings.mjs';
 export const chatModels = [
   { id: 'gpt-6.1-sol', label: 'GPT-6.1 Sol', shortLabel: 'Sol 6.1', provider: 'hosted' },
   { id: 'gpt-6-astra', label: 'GPT-6 Astra', shortLabel: 'Astra', provider: 'hosted' },
   { id: 'gpt-6-luna', label: 'GPT-6 Luna', shortLabel: 'Luna', provider: 'hosted' },
   { id: 'local:qwen3.5:9b-q4_K_M', label: 'Qwen3.5 9B', shortLabel: 'Qwen9 · Local', provider: 'local' },
 ];
-export const localChatModel = 'local:qwen3.5:9b-q4_K_M';
-export function isLocalChatModel(model) { return model === localChatModel; }
 // Historical turns, interrupted deliveries and older clients keep their exact settings.
 // These are never offered in the picker or restored as a new-message preference.
 const legacyModels = ['gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-5.6-luna', 'gpt-5.5'];
