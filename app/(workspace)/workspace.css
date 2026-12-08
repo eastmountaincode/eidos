@@ -19,3 +19,114 @@
 .eidos-v2-composer {
   padding-bottom: max(16px, env(safe-area-inset-bottom));
 }
+
+.eidos-chat-markdown {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.eidos-chat-markdown > * + * {
+  margin-top: 1em;
+}
+
+.eidos-chat-markdown :is(h1, h2, h3, h4, h5, h6) {
+  font-size: 1em;
+  font-weight: 650;
+  line-height: 1.5;
+  margin-top: 1.5em;
+}
+
+.eidos-chat-markdown > :first-child {
+  margin-top: 0;
+}
+
+.eidos-chat-markdown a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.eidos-chat-markdown a:focus-visible,
+.eidos-chat-markdown :is(pre, .eidos-chat-table):focus-visible {
+  outline: 2px solid var(--color-ring);
+  outline-offset: 2px;
+}
+
+.eidos-chat-markdown :is(ul, ol) {
+  padding-left: 1.5em;
+}
+
+.eidos-chat-markdown ul { list-style-type: disc; }
+.eidos-chat-markdown ol { list-style-type: decimal; }
+.eidos-chat-markdown li + li { margin-top: 0.35em; }
+.eidos-chat-markdown li > :is(p + p, ul, ol) { margin-top: 0.5em; }
+.eidos-chat-markdown .contains-task-list { list-style: none; padding-left: 0; }
+.eidos-chat-markdown input[type="checkbox"] { margin-right: 0.4em; }
+
+.eidos-chat-markdown blockquote {
+  border-left: 2px solid var(--color-border);
+  padding-left: 1em;
+  color: var(--color-muted-foreground);
+}
+
+.eidos-chat-markdown code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.9em;
+  background: var(--color-secondary);
+  border-radius: 3px;
+  padding: 0.1em 0.3em;
+}
+
+.eidos-chat-markdown pre {
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  background: var(--color-secondary);
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  padding: 0.85em 1em;
+  line-height: 1.6;
+  white-space: pre;
+  overflow-wrap: normal;
+}
+
+.eidos-chat-markdown pre code {
+  padding: 0;
+  background: none;
+  border-radius: 0;
+}
+
+.eidos-chat-table {
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+
+.eidos-chat-markdown table {
+  width: 100%;
+  min-width: 30rem;
+  border-collapse: collapse;
+  font-size: 0.93em;
+  line-height: 1.55;
+}
+
+.eidos-chat-markdown :is(th, td) {
+  min-width: 7rem;
+  border-bottom: 1px solid var(--color-border);
+  padding: 0.6em 0.75em;
+  text-align: left;
+  vertical-align: top;
+}
+
+.eidos-chat-markdown th {
+  background: var(--color-secondary);
+  font-weight: 600;
+}
+
+.eidos-chat-markdown hr {
+  border-top: 1px solid var(--color-border);
+}
+
+.eidos-chat-markdown .footnotes {
+  color: var(--color-muted-foreground);
+  font-size: 0.9em;
+}

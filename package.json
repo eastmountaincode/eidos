@@ -5,7 +5,9 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "start": "next start"
+    "start": "next start",
+    "test:chat-markdown": "node --import tsx --test app/components/v2/ChatMarkdown.test.tsx",
+    "test:chat-markdown:browser": "node scripts/verify-chat-markdown.mjs"
   },
   "dependencies": {
     "class-variance-authority": "^0.7.1",
@@ -15,6 +17,8 @@
     "radix-ui": "^1.6.7",
     "react": "^19.2.7",
     "react-dom": "^19.2.7",
+    "react-markdown": "10.1.0",
+    "remark-gfm": "4.0.1",
     "tailwind-merge": "^3.7.0"
   },
   "devDependencies": {
@@ -22,7 +26,9 @@
     "@types/node": "^25.9.1",
     "@types/react": "^19.2.16",
     "@types/react-dom": "^19.2.3",
+    "playwright": "1.61.1",
     "tailwindcss": "^4.3.0",
+    "tsx": "4.23.15",
     "typescript": "^6.0.3"
   },
   "overrides": {

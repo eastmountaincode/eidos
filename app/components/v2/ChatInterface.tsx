@@ -10,6 +10,7 @@ import { attachmentAccept, fileSize, savedAttachments } from '../../../shared/ch
 import { useChatAttachments } from './useChatAttachments';
 import { ChatAttachments } from './ChatAttachments';
 import { useChatScroll } from './useChatScroll';
+import { ChatMarkdown } from './ChatMarkdown';
 
 export function ChatInterface() {
   const [draft, setDraft] = useState('');
@@ -83,8 +84,8 @@ export function ChatInterface() {
                     <span className="sr-only">You: </span>{turn.prompt}
                     <ChatAttachments files={savedAttachments(turn.attachments_json)} />
                   </div></div>
-                  {turn.response ? <div className="max-w-[720px] whitespace-pre-wrap break-words px-1 text-[14px] leading-[1.75] text-foreground sm:text-[15px]">
-                    <span className="sr-only">Eidos: </span>{turn.response}
+                  {turn.response ? <div className="min-w-0 max-w-[720px] px-1 text-[14px] leading-[1.75] text-foreground sm:text-[15px]">
+                    <span className="sr-only">Eidos: </span><ChatMarkdown>{turn.response}</ChatMarkdown>
                   </div> : null}
                   {turn.status === 'queued' || turn.status === 'running' ? <div className="flex items-center gap-2 px-1 text-[13px] text-muted-foreground" role="status">
                     <LoaderCircle aria-hidden="true" className="size-3.5 animate-spin motion-reduce:animate-none" />
