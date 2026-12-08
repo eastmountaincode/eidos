@@ -2,12 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ChatHistory, ChatTurn } from '@/types/chat';
-import { messageForSend, parsePendingMessage, type PendingMessage } from '@/lib/chat-settings';
+import { messageForSend, parsePendingMessage, turnSettings, type PendingMessage } from '@/lib/chat-settings';
 import { defaultChatSettings, parseChatSettings, restoreChatPreference, type ChatSettings } from '../../../shared/chat-settings.mjs';
 import type { ChatAttachment } from '../../../shared/chat-attachments.mjs';
-
-const pendingKey = 'eidos-chat-pending';
-const settingsKey = 'eidos-chat-settings-v1';
 
 async function chatRequest<T>(path = '', body?: unknown): Promise<T> {
   const response = await fetch(`/api/chat${path}`, {
@@ -22,14 +19,21 @@ async function chatRequest<T>(path = '', body?: unknown): Promise<T> {
   return data as T;
 }
 
-function savePending(value: PendingMessage | null) {
+function savePending(key: string, value: PendingMessage | null) {
   try {
-    if (value) sessionStorage.setItem(pendingKey, JSON.stringify(value));
-    else sessionStorage.removeItem(pendingKey);
+    if (value) sessionStorage.setItem(key, JSON.stringify(value));
+    else sessionStorage.removeItem(key);
   } catch { /* A blocked browser store must not prevent sending. */ }
 }
 
-export function useChatConversation() {
+// The containing ChatInterface is keyed by conversation. All async work belongs
+// to that mount; a late response cannot populate a different chat after switching.
+export function useChatConversation(conversation = 'main') {
+  const pendingKey = `eidos-chat-pending:${conversation}`;
+  const settingsKey = `eidos-chat-settings-v2:${conversation}`;
+  const path = `?conversation=${encodeURIComponent(conversation)}`;
+  const mounted = useRef(false);
+  const preference = useRef(false);
   const [turns, setTurns] = useState<ChatTurn[]>([]);
   const turnsRef = useRef<ChatTurn[]>([]);
   const loadedRef = useRef(false);
@@ -48,11 +52,13 @@ export function useChatConversation() {
   function changeSettings(next: ChatSettings) {
     const value = parseChatSettings(next);
     setSettings(value);
+    preference.current = true;
     try { localStorage.setItem(settingsKey, JSON.stringify(value)); }
     catch { /* Browser preferences must not prevent sending. */ }
   }
 
   const merge = useCallback((incoming: ChatTurn[]) => {
+    if (!mounted.current) return;
     const combined = new Map(turnsRef.current.map((turn) => [turn.id, turn]));
     for (const turn of incoming) {
       const existing = combined.get(turn.id);
@@ -64,18 +70,20 @@ export function useChatConversation() {
     if (pendingRef.current && combined.has(pendingRef.current.id)) {
       pendingRef.current = null;
       setPending(null);
-      savePending(null);
+      savePending(pendingKey, null);
+      if (conversation === 'main') try { sessionStorage.removeItem('eidos-chat-pending'); } catch { /* Optional storage. */ }
     }
-  }, []);
+  }, [conversation, pendingKey]);
 
   useEffect(() => {
+    mounted.current = true;
     try {
-      const saved = localStorage.getItem(settingsKey);
-      if (saved) setSettings(restoreChatPreference(JSON.parse(saved)));
+      const saved = localStorage.getItem(settingsKey) || (conversation === 'main' ? localStorage.getItem('eidos-chat-settings-v1') : null);
+      if (saved) { setSettings(restoreChatPreference(JSON.parse(saved))); preference.current = true; }
     } catch { /* An obsolete preference uses the current default. */ }
     try {
-      const saved = parsePendingMessage(JSON.parse(sessionStorage.getItem(pendingKey) || 'null'));
-      if (saved) {
+      const saved = parsePendingMessage(JSON.parse(sessionStorage.getItem(pendingKey) || (conversation === 'main' ? sessionStorage.getItem('eidos-chat-pending') : null) || 'null'));
+      if (saved && (saved.conversation || 'main') === conversation) {
         pendingRef.current = saved;
         setPending(saved);
       }
@@ -95,10 +103,14 @@ export function useChatConversation() {
         // Re-read the latest turn so a retry from another device is visible too.
         const cursor = active ? active.seq - 1 : Math.max(0, (current.at(-1)?.seq || 0) - 1);
         const initial = !loadedRef.current;
-        const result = await chatRequest<ChatHistory>(initial ? '' : `?after=${cursor}`);
+        const result = await chatRequest<ChatHistory>(initial ? path : `${path}&after=${cursor}`);
         if (disposed) return;
         merge(result.turns);
-        if (initial) setHasOlder(result.has_more);
+        if (initial) {
+          setHasOlder(result.has_more);
+          const previousSettings = result.turns.at(-1) && turnSettings(result.turns.at(-1)!);
+          if (!preference.current && previousSettings) setSettings(restoreChatPreference(previousSettings));
+        }
         catchUp = !initial && result.has_more;
         setOnline(result.agent_online);
         setLocalOnline(result.local_online === true);
@@ -122,35 +134,39 @@ export function useChatConversation() {
     window.addEventListener('eidos-chat-refresh', onFocus);
     return () => {
       disposed = true;
+      mounted.current = false;
       clearTimeout(timer);
       window.removeEventListener('focus', onFocus);
       document.removeEventListener('visibilitychange', onFocus);
       window.removeEventListener('eidos-chat-refresh', onFocus);
     };
-  }, [merge]);
+  }, [merge, conversation, pendingKey, settingsKey, path]);
 
   async function send(prompt: string, retryTurn?: ChatTurn, attachments?: ChatAttachment[]) {
     if (sendingRef.current) return false;
-    const message = messageForSend(prompt, settings, pendingRef.current, retryTurn, attachments);
+    const message = messageForSend(prompt, settings, pendingRef.current, retryTurn, attachments, conversation);
     sendingRef.current = true;
     setSending(true);
     setError('');
     if (!retryTurn) {
       pendingRef.current = message;
       setPending(message);
-      savePending(message);
+      savePending(pendingKey, message);
     }
     try {
-      const result = await chatRequest<{ turn: ChatTurn }>('', { ...message, retry: Boolean(retryTurn) });
+      const result = await chatRequest<{ turn: ChatTurn }>('', { ...message, conversation, retry: Boolean(retryTurn) });
+      // Clear delivery recovery even if the user switched away while POST ran.
+      savePending(pendingKey, null);
+      if (conversation === 'main') try { sessionStorage.removeItem('eidos-chat-pending'); } catch { /* Optional storage. */ }
       merge([result.turn]);
       window.dispatchEvent(new Event('eidos-chat-refresh'));
       return true;
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not send your message.');
+      if (mounted.current) setError(cause instanceof Error ? cause.message : 'Could not send your message.');
       return false;
     } finally {
       sendingRef.current = false;
-      setSending(false);
+      if (mounted.current) setSending(false);
     }
   }
 
@@ -158,11 +174,12 @@ export function useChatConversation() {
     if (loadingOlder || !turnsRef.current.length) return;
     setLoadingOlder(true);
     try {
-      const result = await chatRequest<ChatHistory>(`?before=${turnsRef.current[0].seq}`);
+      const result = await chatRequest<ChatHistory>(`${path}&before=${turnsRef.current[0].seq}`);
+      if (!mounted.current) return;
       merge(result.turns);
       setHasOlder(result.has_more);
-    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not load earlier messages.'); }
-    finally { setLoadingOlder(false); }
+    } catch (cause) { if (mounted.current) setError(cause instanceof Error ? cause.message : 'Could not load earlier messages.'); }
+    finally { if (mounted.current) setLoadingOlder(false); }
   }
 
   return { turns, loaded, error, online, localOnline, sending, pending, hasOlder, loadingOlder, settings, changeSettings, send, loadOlder };

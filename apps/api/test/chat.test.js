@@ -17,6 +17,8 @@ async function setup(t) {
   const db = await mf.getD1Database('DB');
   const schema = await readFile(new URL('../agent_chat.sql', import.meta.url), 'utf8');
   for (const sql of schema.split(';').map((s) => s.trim()).filter(Boolean)) await db.prepare(sql).run();
+  const conversations = await readFile(new URL('../agent_chat_conversations.sql', import.meta.url), 'utf8');
+  for (const sql of conversations.split(';').map(s => s.trim()).filter(Boolean)) await db.prepare(sql).run();
   const request = (path = '', body, method = body ? 'POST' : 'GET') => mf.dispatchFetch(`http://localhost/api/agent-chat${path}`, {
     method,
     headers: { Authorization: 'Bearer test-token', 'Content-Type': 'application/json' },
@@ -173,4 +175,47 @@ test('local and hosted consumers cannot claim each other’s turns; model switch
   const history = await (await request()).json();
   assert.equal(history.local_online, true);
   assert.equal(history.turns[1].model, local.model);
+});
+
+test('multiple chats persist names, keep turns and sessions isolated, and allow model switching', async t => {
+  const { db, request } = await setup(t);
+  const initial = await (await request('/conversations')).json();
+  assert.deepEqual(initial.conversations.map(chat => chat.id), ['main']);
+  const a = `chat-${crypto.randomUUID()}`;
+  const b = `chat-${crypto.randomUUID()}`;
+  for (const id of [a, b, a]) assert.equal((await request('/conversations', { id })).status, 200);
+  assert.equal((await request('/conversations', { id: '../bad' })).status, 400);
+  assert.equal((await request('/conversations?before=bad')).status, 400);
+  assert.equal((await request('/conversations', { id: a, title: ' ' }, 'PATCH')).status, 400);
+  const settings = { model: 'gpt-6.1-sol', speed: 'standard' };
+  const ids = [];
+  for (const [conversation, prompt] of [[a, 'First project'], [b, 'Second project']]) {
+    const id = crypto.randomUUID(); ids.push(id);
+    assert.equal((await request('', { id, prompt, conversation, settings })).status, 202);
+  }
+  const first = (await (await request('/claim', { conversation: a })).json()).turn;
+  assert.equal(first.resume_session_id, null); assert.deepEqual(first.history, []);
+  await request(`/turns/${first.id}`, { claim_token: first.claim_token, status: 'completed', response: 'Reply A', session_id: 'session-a', model: settings.model }, 'PATCH');
+  const second = (await (await request('/claim', { conversation: b })).json()).turn;
+  assert.equal(second.resume_session_id, null); assert.deepEqual(second.history, []);
+  await request(`/turns/${second.id}`, { claim_token: second.claim_token, status: 'completed', response: 'Reply B', session_id: 'session-b', model: settings.model }, 'PATCH');
+  await request('', { id: crypto.randomUUID(), prompt: 'Switch to Astra', conversation: a, settings: { model: 'gpt-6-astra', speed: 'fast' } });
+  const switched = (await (await request('/claim', { conversation: a })).json()).turn;
+  assert.equal(switched.resume_session_id, 'session-a');
+  assert.deepEqual(switched.history.map(turn => turn.response), ['Reply A']);
+  assert.equal(JSON.parse(switched.settings_json).model, 'gpt-6-astra');
+  assert.equal((await (await request(`?conversation=${b}`)).json()).turns.length, 1);
+  assert.equal((await request('', { id: ids[0], prompt: 'First project', conversation: b, settings })).status, 409);
+  let chats = (await (await request('/conversations')).json()).conversations;
+  assert.equal(chats.find(chat => chat.id === a).title, 'First project');
+  await request('/conversations', { id: a, title: 'Named project' }, 'PATCH');
+  await request('/conversations', { id: a });
+  chats = (await (await request('/conversations')).json()).conversations;
+  assert.equal(chats.find(chat => chat.id === a).title, 'Named project');
+  // Migration and polling are idempotent and never rewrite old turn records.
+  const before = (await db.prepare('SELECT * FROM agent_chat_turns').all()).results;
+  const migration = await readFile(new URL('../agent_chat_conversations.sql', import.meta.url), 'utf8');
+  for (const sql of migration.split(';').map(s => s.trim()).filter(Boolean)) await db.prepare(sql).run();
+  await request('/conversations');
+  assert.deepEqual((await db.prepare('SELECT * FROM agent_chat_turns').all()).results, before);
 });

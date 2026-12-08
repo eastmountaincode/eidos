@@ -4,9 +4,8 @@ import { useEffect, useRef, useState } from 'react';
 import { attachmentMetadata, MAX_ATTACHMENTS, MAX_MESSAGE_BYTES, parseAttachments, type ChatAttachment } from '../../../shared/chat-attachments.mjs';
 
 export type Upload = { key: string; name: string; size: number; file?: File; attachment?: ChatAttachment; progress: number; error?: string };
-const storageKey = 'eidos-chat-attachments-v1';
-
-export function useChatAttachments() {
+export function useChatAttachments(conversation = 'main') {
+  const storageKey = `eidos-chat-attachments-v2:${conversation}`;
   const [uploads, setUploads] = useState<Upload[]>([]);
   const current = useRef<Upload[]>([]);
   const [error, setError] = useState('');
@@ -25,13 +24,13 @@ export function useChatAttachments() {
   useEffect(() => {
     mounted.current = true;
     try {
-      const saved = parseAttachments(JSON.parse(sessionStorage.getItem(storageKey) || '[]'));
+      const saved = parseAttachments(JSON.parse(sessionStorage.getItem(storageKey) || (conversation === 'main' ? sessionStorage.getItem('eidos-chat-attachments-v1') : null) || '[]'));
       current.current = saved.map((attachment) => ({ key: attachment.id, name: attachment.name, size: attachment.size, attachment, progress: 100 }));
       setUploads(current.current);
     } catch { /* Ignore invalid drafts. */ }
     const active = controllers.current;
     return () => { mounted.current = false; for (const controller of active.values()) controller.abort(); };
-  }, []);
+  }, [conversation, storageKey]);
 
   async function upload(item: Upload) {
     if (!item.file) return;
@@ -96,7 +95,10 @@ export function useChatAttachments() {
     controllers.current.get(key)?.abort();
     update(current.current.filter((item) => item.key !== key));
   }
-  function clear() { update([]); setError(''); }
+  function clear() {
+    update([]); setError('');
+    if (conversation === 'main') try { sessionStorage.removeItem('eidos-chat-attachments-v1'); } catch { /* Optional storage. */ }
+  }
   return { uploads, error, add, remove, clear, retry: upload,
     ready: uploads.flatMap((item) => item.attachment ? [item.attachment] : []),
     blocked: uploads.some((item) => !item.attachment) };

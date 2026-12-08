@@ -27,12 +27,12 @@ export function ChatModelPicker({ settings, disabled, onChange }: {
     <DropdownMenuContent aria-label="Model and speed" align="start" side="top" collisionPadding={12} className="w-56">
       <DropdownMenuRadioGroup aria-label="Model" value={settings.model} onValueChange={(model) => onChange({ model, speed: isLocalChatModel(model) ? 'standard' : settings.speed })}>
         {(['hosted', 'local'] as const).map(provider => <Fragment key={provider}>
-          <DropdownMenuLabel className="px-3 py-1.5 text-[11px] text-muted-foreground">{provider === 'hosted' ? 'API / hosted · Codex' : 'Local · Mac mini'}</DropdownMenuLabel>
+          <DropdownMenuLabel className="px-3 py-1.5 text-[11px] text-muted-foreground">{provider === 'hosted' ? 'API / hosted' : 'Local'}</DropdownMenuLabel>
           {chatModels.filter(model => model.provider === provider).map(model => <DropdownMenuRadioItem key={model.id} value={model.id} onSelect={(event) => event.preventDefault()}>{model.label}</DropdownMenuRadioItem>)}
         </Fragment>)}
       </DropdownMenuRadioGroup>
+      {!local ? <>
       <DropdownMenuSeparator className="my-1 h-px bg-border" />
-      {local ? <p className="px-3 py-2 text-[11px] leading-relaxed text-muted-foreground">Text chat, no tools or files.<br />Generated locally; history still syncs through Eidos.</p> : <>
       <DropdownMenuLabel className="px-3 py-1.5 text-[11px] text-muted-foreground">Speed</DropdownMenuLabel>
       <DropdownMenuRadioGroup aria-label="Speed" value={settings.speed} onValueChange={(speed) => onChange({ ...settings, speed: speed as ChatSettings['speed'] })}>
         <DropdownMenuRadioItem value="standard" onSelect={(event) => event.preventDefault()}>Standard</DropdownMenuRadioItem>
@@ -40,7 +40,7 @@ export function ChatModelPicker({ settings, disabled, onChange }: {
           Fast <span className="ml-auto text-[11px] text-muted-foreground">More usage</span>
         </DropdownMenuRadioItem>
       </DropdownMenuRadioGroup>
-      </>}
+      </> : null}
     </DropdownMenuContent>
   </DropdownMenu>;
 }

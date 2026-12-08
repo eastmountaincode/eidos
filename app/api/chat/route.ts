@@ -12,19 +12,19 @@ async function forward(request: Request) {
   const token = process.env.EIDOS_API_TOKEN;
   if (!base || !token) return Response.json({ error: 'The agent connection is not configured.' }, { status: 503 });
   const url = new URL('/api/agent-chat', base);
-  // Server-only namespace for isolated integration verification; browsers cannot
-  // choose another conversation through their request body or query parameters.
-  const conversation = process.env.EIDOS_CHAT_CONVERSATION || 'main';
-  if (!/^[a-zA-Z0-9_-]{1,80}$/.test(conversation)) return Response.json({ error: 'Invalid chat configuration.' }, { status: 503 });
-  url.searchParams.set('conversation', conversation);
   const incoming = new URL(request.url);
+  const parsed = request.method === 'POST' ? await request.json().catch(() => null) : null;
+  // The authenticated browser selects a conversation, never a runner/session ID.
+  // A server-only override is retained for isolated integration checks.
+  const conversation = process.env.EIDOS_CHAT_CONVERSATION || (request.method === 'POST' ? parsed?.conversation : incoming.searchParams.get('conversation')) || 'main';
+  if (typeof conversation !== 'string' || !/^[a-zA-Z0-9_-]{1,80}$/.test(conversation)) return Response.json({ error: 'Invalid chat.' }, { status: 400 });
+  url.searchParams.set('conversation', conversation);
   for (const key of ['before', 'after']) {
     const value = incoming.searchParams.get(key);
     if (value !== null) url.searchParams.set(key, value);
   }
   let body;
   if (request.method === 'POST') {
-    const parsed = await request.json().catch(() => null);
     if (!parsed || typeof parsed.prompt !== 'string' || parsed.prompt.length > 20000) {
       return Response.json({ error: 'Please enter a message of at most 20,000 characters.' }, { status: 400 });
     }

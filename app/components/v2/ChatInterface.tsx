@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowUp, FileText, LoaderCircle, Paperclip, RotateCcw, X } from 'lucide-react';
-import { useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { useChatConversation } from './useChatConversation';
 import { ChatModelPicker } from './ChatModelPicker';
 import { turnSettings } from '@/lib/chat-settings';
@@ -12,10 +12,18 @@ import { ChatAttachments } from './ChatAttachments';
 import { useChatScroll } from './useChatScroll';
 import { ChatMarkdown } from './ChatMarkdown';
 
-export function ChatInterface() {
+export function ChatInterface({ conversationId = 'main', navigation }: { conversationId?: string; navigation?: ReactNode }) {
+  const draftKey = `eidos-chat-draft:${conversationId}`;
   const [draft, setDraft] = useState('');
-  const chat = useChatConversation();
-  const attachments = useChatAttachments();
+  const chat = useChatConversation(conversationId);
+  const attachments = useChatAttachments(conversationId);
+  useEffect(() => {
+    try { setDraft(sessionStorage.getItem(draftKey) || ''); } catch { /* Optional draft recovery. */ }
+  }, [draftKey]);
+  function changeDraft(value: string) {
+    setDraft(value);
+    try { if (value) sessionStorage.setItem(draftKey, value); else sessionStorage.removeItem(draftKey); } catch { /* Optional draft recovery. */ }
+  }
   const fileRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
   const dragDepth = useRef(0);
@@ -33,7 +41,7 @@ export function ChatInterface() {
     const text = draft.trim();
     if ((!text && !attachments.ready.length) || attachments.blocked || localFilesBlocked || active || chat.sending || pending || !chat.loaded) return;
     followLatest();
-    setDraft('');
+    changeDraft('');
     const files = attachments.ready;
     // send() synchronously stores the pending envelope before draft files are cleared.
     const delivery = chat.send(text, undefined, files);
@@ -61,14 +69,14 @@ export function ChatInterface() {
   }
 
   return (
-    <section aria-label="Chat" className="relative flex h-full min-h-0 flex-col"
+    <section aria-label="Chat" data-conversation={conversationId} className="relative flex h-full min-h-0 flex-col"
       onDragEnter={(event) => { if (!local && event.dataTransfer.types.includes('Files')) { event.preventDefault(); dragDepth.current++; setDragging(true); } }}
       onDragOver={(event) => { if (event.dataTransfer.types.includes('Files')) event.preventDefault(); }}
       onDragLeave={(event) => { event.preventDefault(); if (--dragDepth.current <= 0) { dragDepth.current = 0; setDragging(false); } }}
       onDrop={(event) => { event.preventDefault(); dragDepth.current = 0; setDragging(false); if (!local && !pending && !chat.sending) attachments.add(Array.from(event.dataTransfer.files)); }}>
       {dragging ? <div className="pointer-events-none absolute inset-3 z-10 grid place-items-center rounded-md border border-dashed border-foreground bg-background/95 text-sm">Drop files here</div> : null}
       <header className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-border bg-background px-4 sm:px-7">
-        <h1 className="text-sm font-semibold text-foreground">Chat</h1>
+        {navigation || <h1 className="text-sm font-semibold text-foreground">Chat</h1>}
         {chat.loaded && !selectedOnline ? <span className="text-[12px] text-muted-foreground">{local ? 'Local runner offline' : 'Agent offline'}</span> : null}
       </header>
 
@@ -124,7 +132,7 @@ export function ChatInterface() {
       <div className="eidos-v2-composer shrink-0 bg-background px-3 pt-2 sm:px-7">
         {chat.error ? <p className="mx-auto mb-3 max-w-[800px] px-2 text-[13px] text-destructive" role="alert">{chat.error}</p> : null}
         {attachments.error ? <p className="mx-auto mb-2 max-w-[800px] px-2 text-[12px] text-destructive" role="alert">{attachments.error}</p> : null}
-        {local ? <p className="mx-auto mb-2 max-w-[800px] px-2 text-[12px] text-muted-foreground" role={localFilesBlocked ? 'alert' : undefined}>{localFilesBlocked ? 'Remove the files or choose a hosted model. Qwen9 currently supports text chat only.' : 'Qwen9 runs on the Mac mini · recent context · no tools or files. History still syncs through Eidos.'}</p> : null}
+        {localFilesBlocked ? <p className="mx-auto mb-2 max-w-[800px] px-2 text-[12px] text-destructive" role="alert">Remove the files or choose a hosted model. Qwen9 file support is not connected yet.</p> : null}
         <form className="mx-auto w-full max-w-[800px]" onSubmit={(event) => void send(event)}>
           <div className="rounded-md border border-border bg-white p-2 shadow-none focus-within:border-ring sm:p-3">
             {attachments.uploads.length ? <ul aria-label="Attachments" className="flex flex-wrap gap-2 px-2 pt-1">
@@ -138,7 +146,7 @@ export function ChatInterface() {
             </ul> : null}
             <label className="sr-only" htmlFor="eidos-message">Message Eidos</label>
             <textarea className="eidos-v2-textarea block max-h-40 min-h-[48px] w-full resize-none bg-transparent px-2 pt-2 text-base leading-relaxed text-foreground outline-none placeholder:text-muted-foreground sm:px-3"
-              id="eidos-message" maxLength={20000} onChange={(event) => setDraft(event.target.value)} onKeyDown={onComposerKeyDown}
+              id="eidos-message" maxLength={20000} onChange={(event) => changeDraft(event.target.value)} onKeyDown={onComposerKeyDown}
               onPaste={(event) => { const files = Array.from(event.clipboardData.files); if (files.length && !local && !pending && !chat.sending) { event.preventDefault(); attachments.add(files); } }}
               placeholder="Message Eidos" ref={inputRef} rows={2} value={draft} />
             <div className="flex flex-wrap items-center gap-1 px-1 pb-1 sm:gap-2 sm:px-2">

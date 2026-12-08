@@ -78,6 +78,7 @@ try {
         if (request.url() === `${base}/api/chat` && request.method() === 'POST') sends.push(request.postDataJSON());
       });
       if (!live) await page.route('**/api/chat**', async route => {
+        if (new URL(route.request().url()).pathname === '/api/chat/conversations') return route.fulfill({ json: { conversations: [{ id: 'main', seq: 1, title: 'Main chat' }], has_more: false } });
         if (route.request().method() === 'POST') {
           const body = route.request().postDataJSON();
           const turn = { ...body, seq: turns.length + 1, status: 'completed', revision: 1, model: body.settings.model,
@@ -91,15 +92,15 @@ try {
       const picker = page.getByRole('button', { name: /^Model and speed:/ });
       await picker.waitFor();
       await picker.click();
-      assert.ok(await page.getByText('API / hosted · Codex', { exact: true }).isVisible());
-      assert.ok(await page.getByText('Local · Mac mini', { exact: true }).isVisible());
+      assert.ok(await page.getByText('API / hosted', { exact: true }).isVisible());
+      assert.ok(await page.getByText('Local', { exact: true }).isVisible());
       await page.getByRole('menuitemradio', { name: 'Qwen3.5 9B', exact: true }).click();
       assert.equal(await page.getByRole('menuitemradio', { name: /^Fast/ }).count(), 0);
       await page.keyboard.press('Escape');
       assert.ok(await page.getByRole('button', { name: 'Attach files', exact: true }).isDisabled());
       if (!live) assert.ok(await page.getByText('Local runner offline', { exact: true }).isVisible());
       await page.reload();
-      await page.getByRole('button', { name: /Model and speed: Qwen3.5 9B · Local/ }).waitFor();
+      await page.getByRole('button', { name: /Model and speed: Qwen3.5 9B/ }).waitFor();
       await page.waitForFunction(() => !document.querySelector('button[aria-label^="Model and speed:"]')?.disabled);
       async function select(model) {
         await picker.click(); await page.getByRole('menuitemradio', { name: model, exact: true }).click();
@@ -141,7 +142,7 @@ try {
       }
       await select('Qwen3.5 9B');
       await page.reload();
-      await page.getByRole('button', { name: /Model and speed: Qwen3.5 9B · Local/ }).waitFor();
+      await page.getByRole('button', { name: /Model and speed: Qwen3.5 9B/ }).waitFor();
       await page.waitForFunction(() => !document.querySelector('button[aria-label^="Model and speed:"]')?.disabled);
       if (live) assert.equal(await page.locator('li[id^="turn-"]').count(), 5, 'All saved integration turns must render after refresh.');
       const dimensions = await page.evaluate(() => ({ viewport: innerWidth, width: document.documentElement.scrollWidth,
@@ -150,7 +151,7 @@ try {
       assert.equal(dimensions.composerFont, '16px');
       assert.deepEqual(errors, []);
       await picker.click();
-      await page.getByText('Local · Mac mini', { exact: true }).waitFor();
+      await page.getByText('Local', { exact: true }).waitFor();
       await page.screenshot({ path: join(tmpdir(), `eidos-qwen9-${name}.png`) });
       console.log(JSON.stringify({ browser: name, live, conversation, groups: 'passed', localFastHidden: true,
         filesDisabled: true, preferenceReload: 'passed', dimensions, errors }));

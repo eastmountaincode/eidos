@@ -16,6 +16,7 @@ async function setup(t) {
   t.after(() => mf.dispose());
   const db = await mf.getD1Database('DB');
   for (const sql of (await readFile(new URL('../agent_chat.sql', import.meta.url), 'utf8')).split(';').map((s) => s.trim()).filter(Boolean)) await db.prepare(sql).run();
+  for (const sql of (await readFile(new URL('../agent_chat_conversations.sql', import.meta.url), 'utf8')).split(';').map(s => s.trim()).filter(Boolean)) await db.prepare(sql).run();
   const request = (path, body, method = body ? 'POST' : 'GET') => mf.dispatchFetch(`https://worker.example.com${path}`, {
     method, headers: { Authorization: 'Bearer test-token', 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body),
   });

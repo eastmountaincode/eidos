@@ -1,6 +1,7 @@
 import { parseChatSettings, isLocalChatModel, localChatModel } from '../../../shared/chat-settings.mjs';
 import { parseAttachments } from '../../../shared/chat-attachments.mjs';
 import { validateStoredAttachments } from './chat-files.mjs';
+import { handleChatConversations } from './chat-conversations.mjs';
 
 const publicFields = 'seq, id, conversation_id, prompt, response, status, revision, error, model, settings_json, attachments_json, created_at, updated_at';
 
@@ -38,6 +39,8 @@ async function publicTurn(env, id) {
 export async function handleAgentChat(request, env) {
   const url = new URL(request.url);
   if (!url.pathname.startsWith('/api/agent-chat')) return null;
+  const conversations = await handleChatConversations(request, env);
+  if (conversations) return conversations;
 
   if (url.pathname === '/api/agent-chat/wait' && request.method === 'GET') {
     return json({ error: 'Use /api/agent-chat/connect; long polling is retired.' }, 410);
@@ -196,8 +199,14 @@ export async function handleAgentChat(request, env) {
           response = '', claim_token = NULL, updated_at = datetime('now') WHERE id = ? AND status = 'failed'`)
           .bind(body.id).run();
       } else {
-        await env.DB.prepare(`INSERT INTO agent_chat_turns (id, conversation_id, prompt, status, settings_json, attachments_json)
-          VALUES (?, ?, ?, 'queued', ?, ?)`).bind(body.id, conversation, body.prompt.trim(), settingsJson, attachmentsJson).run();
+        await env.DB.batch([
+          env.DB.prepare(`INSERT INTO agent_chat_turns (id, conversation_id, prompt, status, settings_json, attachments_json)
+            VALUES (?, ?, ?, 'queued', ?, ?)`).bind(body.id, conversation, body.prompt.trim(), settingsJson, attachmentsJson),
+          env.DB.prepare(`UPDATE agent_chat_conversations SET
+            title = CASE WHEN auto_title = 1 THEN ? ELSE title END,
+            auto_title = 0, updated_at = datetime('now') WHERE id = ?`)
+            .bind((body.prompt.trim() || attachments[0]?.name || 'New chat').replace(/\s+/g, ' ').slice(0, 80), conversation),
+        ]);
       }
     } catch (error) {
       const duplicate = await publicTurn(env, body.id);

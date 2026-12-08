@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { messageForSend, parsePendingMessage } from './chat-settings';
 import type { ChatTurn } from '../types/chat';
-import { chatModels, defaultChatSettings, parseChatSettings, restoreChatPreference } from '../../shared/chat-settings.mjs';
+import { chatModels, defaultChatSettings, isLocalChatModel, parseChatSettings, restoreChatPreference } from '../../shared/chat-settings.mjs';
 import { parseAttachments } from '../../shared/chat-attachments.mjs';
 
 test('files survive pending-message recovery and cannot change on retry', () => {
@@ -15,11 +15,24 @@ test('files survive pending-message recovery and cannot change on retry', () => 
 });
 
 test('the picker offers current models and upgrades preferences without rewriting pending work', () => {
-  assert.deepEqual(chatModels.map(model => model.id), ['gpt-6.1-sol', 'gpt-6-astra', 'gpt-6-luna']);
-  for (const model of chatModels) assert.deepEqual(parseChatSettings({ model: model.id, speed: 'fast' }), { model: model.id, speed: 'fast' });
+  assert.deepEqual(chatModels.map(model => model.id), ['gpt-6.1-sol', 'gpt-6-astra', 'gpt-6-luna', 'local:qwen3.5:9b-q4_K_M']);
+  for (const model of chatModels) {
+    const settings = { model: model.id, speed: isLocalChatModel(model.id) ? 'standard' : 'fast' };
+    assert.deepEqual(parseChatSettings(settings), settings);
+  }
   const legacy = { model: 'gpt-5.6-luna', speed: 'fast' as const };
   assert.deepEqual(restoreChatPreference(legacy), { model: defaultChatSettings.model, speed: 'fast' });
   assert.deepEqual(parsePendingMessage({ id: 'pending', prompt: 'hello', settings: legacy })?.settings, legacy);
+});
+
+test('pending delivery and retries cannot move between chats', () => {
+  const first = messageForSend('hello', defaultChatSettings, null, undefined, undefined, 'chat-one');
+  assert.equal(parsePendingMessage(JSON.parse(JSON.stringify(first)))?.conversation, 'chat-one');
+  assert.throws(() => messageForSend('other', defaultChatSettings, first, undefined, undefined, 'chat-two'), /another chat/);
+  const retry = { id: first.id, conversation_id: 'chat-one', prompt: 'hello' } as ChatTurn;
+  assert.throws(() => messageForSend('other', defaultChatSettings, null, retry, undefined, 'chat-two'), /another chat/);
+  assert.throws(() => messageForSend('other', defaultChatSettings, { id: 'legacy', prompt: 'hello' }, undefined, undefined, 'chat-two'), /another chat/);
+  assert.equal(parsePendingMessage({ ...first, conversation: '../bad' }), null);
 });
 
 test('new messages snapshot settings, recovery and retries retain their original choices', () => {
