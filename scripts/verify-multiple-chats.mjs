@@ -65,8 +65,22 @@ try {
         await page.getByRole('menuitemradio', { name: label, exact: true }).click();
         await page.keyboard.press('Escape');
       }
+      async function sidebar() {
+        if (name === 'mobile-webkit' && !await page.getByRole('dialog').isVisible()) {
+          await page.getByRole('button', { name: 'Open navigation', exact: true }).click();
+        }
+        await page.getByRole('navigation', { name: 'Chats', exact: true }).waitFor();
+        return page.getByRole('navigation', { name: 'Chats', exact: true });
+      }
+      async function closeSidebar() {
+        if (name === 'mobile-webkit') {
+          await page.getByRole('button', { name: 'Close', exact: true }).click();
+          await page.getByRole('dialog').waitFor({ state: 'hidden' });
+        }
+      }
       async function newChat() {
         const previous = page.url();
+        await sidebar();
         await page.getByRole('button', { name: 'New chat', exact: true }).click();
         await page.waitForURL(url => url.href !== previous && url.searchParams.get('chat')?.startsWith('chat-'));
         await ready();
@@ -75,8 +89,7 @@ try {
       }
       async function select(title) {
         const previous = page.url();
-        await page.getByRole('button', { name: 'Choose chat', exact: true }).click();
-        await page.getByRole('menuitemradio', { name: title, exact: true }).click();
+        await (await sidebar()).getByRole('link', { name: title, exact: true }).click();
         await page.waitForURL(url => url.href !== previous);
         await ready();
       }
@@ -90,6 +103,8 @@ try {
       }
       await page.goto(base); await ready();
       await page.getByText('Original answer preserved', { exact: true }).waitFor();
+      assert.equal(await page.getByRole('button', { name: 'Choose chat', exact: true }).count(), 0);
+      assert.equal(await page.locator('section[aria-label="Chat"] header').count(), 0);
       const a = await newChat();
       await chooseModel('Qwen3.5 9B');
       assert.equal(await picker.innerText(), 'Qwen9');
@@ -113,7 +128,7 @@ try {
       assert.equal(await page.locator('textarea').inputValue(), 'Draft for B');
       assert.equal(await page.locator(`#turn-${turnA.id}`).count(), 0);
       await chooseModel('GPT-6 Astra');
-      const titleB = `${name} project B`;
+      let titleB = `${name} project B`;
       const turnB = await send(titleB);
       const claimB = (await agent('/claim', { provider: 'hosted', conversation: b })).turn;
       assert.deepEqual(claimB.history, []); assert.equal(claimB.resume_session_id, null);
@@ -136,11 +151,31 @@ try {
       assert.ok(!claimSwitch.prompt.includes('Answer B only'));
       await agent(`/turns/${switched.id}`, { claim_token: claimSwitch.claim_token, status: 'completed', response: 'Hosted continuation A', model: 'gpt-6.1-sol', session_id: 'session-a' }, 'PATCH');
       await page.getByText('Hosted continuation A', { exact: true }).waitFor({ timeout: 15000 });
-      await page.getByRole('button', { name: 'Choose chat', exact: true }).click();
-      await page.getByRole('menuitem', { name: 'Rename chat', exact: true }).click();
+      // Rename belongs to a row, including an inactive chat; never switch its context.
+      const beforeRename = page.url();
+      await page.locator('textarea').fill('Still drafting A');
+      await (await sidebar()).getByRole('button', { name: `Rename ${titleB}`, exact: true }).click();
+      await page.getByRole('textbox', { name: 'Chat name', exact: true }).fill(`${name} B renamed`);
+      await page.route('**/api/chat/conversations', route => route.request().method() === 'PATCH'
+        ? route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'Rename verification failure' }) }) : route.continue());
+      await page.getByRole('button', { name: 'Save', exact: true }).click();
+      await page.getByRole('alert').filter({ hasText: 'Rename verification failure' }).waitFor();
+      assert.equal((await db.prepare('SELECT title FROM agent_chat_conversations WHERE id = ?').bind(b).first()).title, titleB);
+      await page.unroute('**/api/chat/conversations');
+      await page.getByRole('textbox', { name: 'Chat name', exact: true }).press('Enter');
+      titleB = `${name} B renamed`;
+      await page.getByRole('navigation', { name: 'Chats', exact: true }).getByRole('link', { name: titleB, exact: true }).waitFor();
+      assert.equal(page.url(), beforeRename);
+      assert.equal(await page.locator('textarea').inputValue(), 'Still drafting A');
+      await page.getByRole('button', { name: `Rename ${titleA}`, exact: true }).click();
+      await page.getByRole('textbox', { name: 'Chat name', exact: true }).fill('Discard this name');
+      await page.getByRole('textbox', { name: 'Chat name', exact: true }).press('Escape');
+      await page.getByRole('navigation', { name: 'Chats', exact: true }).getByRole('link', { name: titleA, exact: true }).waitFor();
+      await page.getByRole('button', { name: `Rename ${titleA}`, exact: true }).click();
       await page.getByRole('textbox', { name: 'Chat name', exact: true }).fill(`${name} renamed`);
       await page.getByRole('button', { name: 'Save', exact: true }).click();
-      await page.getByRole('button', { name: 'Choose chat', exact: true }).filter({ hasText: `${name} renamed` }).waitFor();
+      await page.getByRole('navigation', { name: 'Chats', exact: true }).getByRole('link', { name: `${name} renamed`, exact: true }).waitFor();
+      await closeSidebar();
       await page.reload(); await ready();
       assert.equal(await page.locator('li[id^="turn-"]').count(), 2);
       await select(titleB);
@@ -177,7 +212,7 @@ try {
         await page.unroute('**/api/chat');
         await select(titleB);
         assert.equal(await page.getByRole('button', { name: 'Confirm delivery', exact: true }).count(), 0);
-        assert.equal(await page.getByText('Lost acknowledgement C', { exact: true }).count(), 0);
+        assert.equal(await page.getByRole('log', { name: 'Conversation' }).getByText('Lost acknowledgement C', { exact: true }).count(), 0);
         await select('Lost acknowledgement C');
         await page.locator(`#turn-${delivered.id}`).waitFor();
         assert.equal(await page.getByRole('button', { name: 'Confirm delivery', exact: true }).count(), 0);
@@ -190,10 +225,33 @@ try {
       const dimensions = await page.evaluate(() => ({ width: document.documentElement.scrollWidth, viewport: innerWidth, font: getComputedStyle(document.querySelector('textarea')).fontSize }));
       assert.ok(dimensions.width <= dimensions.viewport); assert.equal(dimensions.font, '16px');
       assert.deepEqual(errors, []);
-      await page.getByRole('button', { name: 'Choose chat', exact: true }).click();
+      await sidebar();
       await page.screenshot({ path: join(tmpdir(), `eidos-multiple-chats-${name}.png`) });
+      const rows = await page.locator('[data-chat-id]').evaluateAll(items => items.map(item => item.dataset.chatId));
+      const expectedRows = (await db.prepare('SELECT id FROM agent_chat_conversations ORDER BY seq DESC').all()).results.map(row => row.id).filter(id => rows.includes(id));
+      assert.deepEqual(rows, expectedRows);
+      if (name === 'mobile-webkit') {
+        await page.keyboard.press('Escape');
+        await page.getByRole('dialog').waitFor({ state: 'hidden' });
+        assert.ok(await page.getByRole('button', { name: 'Open navigation', exact: true }).evaluate(el => el === document.activeElement));
+        await page.screenshot({ path: join(tmpdir(), 'eidos-sidebar-mobile-conversation.png') });
+      }
+      // A long list is independently scrollable and still exposes every older chat.
+      for (let i = 0; i < 55; i++) await agent('/conversations', { id: `chat-${crypto.randomUUID()}` });
+      await page.reload(); await ready(); await sidebar();
+      await page.getByRole('button', { name: 'Earlier chats', exact: true }).waitFor();
+      while (await page.getByRole('button', { name: 'Earlier chats', exact: true }).count()) {
+        const count = await page.locator('[data-chat-id]').count();
+        await page.getByRole('button', { name: 'Earlier chats', exact: true }).click();
+        await page.waitForFunction(n => document.querySelectorAll('[data-chat-id]').length > n, count);
+      }
+      const allRows = await page.locator('[data-chat-id]').evaluateAll(items => items.map(item => item.dataset.chatId));
+      assert.deepEqual(allRows, (await db.prepare('SELECT id FROM agent_chat_conversations ORDER BY seq DESC').all()).results.map(row => row.id));
+      await page.getByRole('navigation', { name: 'Chats', exact: true }).getByRole('link', { name: 'Main chat', exact: true }).click();
+      await ready(); await page.getByText('Original answer preserved', { exact: true }).waitFor();
       console.log(JSON.stringify({ browser: name, isolatedChats: 2, mainPreserved: true, modelSwitch: true, drafts: true,
         backgroundReplyIsolation: true, renameReload: true, browserBack: true,
+        sidebar: true, headerRemoved: true, renameInactiveChat: true, renameFailureRecovery: true, chronologicalPagination: true,
         ...(name === 'desktop' ? { draftAttachmentIsolation: true, lostAcknowledgementRecovery: true } : {}), dimensions, errors }));
     } finally { await browser.close(); }
   }

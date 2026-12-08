@@ -16,6 +16,12 @@
   field-sizing: content;
 }
 
+@media (hover: hover) and (pointer: fine) {
+  .eidos-chat-rename { opacity: 0; }
+  .group:hover .eidos-chat-rename,
+  .group:focus-within .eidos-chat-rename { opacity: 1; }
+}
+
 .eidos-v2-composer {
   padding-bottom: max(16px, env(safe-area-inset-bottom));
 }

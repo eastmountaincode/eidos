@@ -3,14 +3,14 @@
 import {
   BookOpen,
   Menu,
-  MessageCircle,
   MessagesSquare,
   Settings2,
 } from "lucide-react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { useState, type ReactNode } from "react";
+import { usePathname, useSearchParams } from "next/navigation";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
+import { ChatSidebar } from './ChatSidebar';
 import {
   Sheet,
   SheetContent,
@@ -19,14 +19,28 @@ import {
 } from "@/components/ui/sheet";
 
 const sections = [
-  { href: "/", label: "Chat", Icon: MessageCircle },
   { href: "/messages", label: "Messages", Icon: MessagesSquare },
   { href: "/sources", label: "Sources", Icon: BookOpen },
 ];
 
+function subscribeMobile(change: () => void) {
+  const media = window.matchMedia('(max-width: 767px)');
+  media.addEventListener('change', change);
+  return () => media.removeEventListener('change', change);
+}
+const mobileSnapshot = () => window.matchMedia('(max-width: 767px)').matches;
+const desktopSnapshot = () => false;
+
 export function EidosShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
+  const searchParams = useSearchParams();
   const [menuOpen, setMenuOpen] = useState(false);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const mobile = useSyncExternalStore(subscribeMobile, mobileSnapshot, desktopSnapshot);
+  const closeMenu = useCallback(() => setMenuOpen(false), []);
+  useEffect(() => { if (!mobile) setMenuOpen(false); }, [mobile]);
+  const requestedChat = searchParams.get('chat');
+  const conversationId = pathname === '/' ? (requestedChat && /^[a-zA-Z0-9_-]{1,80}$/.test(requestedChat) ? requestedChat : 'main') : null;
   const wordmark = (
     <Link
       aria-label="Eidos"
@@ -53,6 +67,7 @@ export function EidosShell({ children }: { children: ReactNode }) {
           </Link>
         ))}
       </nav>
+      <ChatSidebar conversationId={conversationId} onNavigate={closeMenu} />
       <div className="mt-auto p-2">
         <Link
           href="/settings"
@@ -68,27 +83,29 @@ export function EidosShell({ children }: { children: ReactNode }) {
   );
   return (
     <div className="eidos-v2 flex h-dvh min-h-[320px] overflow-hidden bg-background text-foreground">
-      <aside className="hidden w-[176px] shrink-0 flex-col border-r border-border bg-[#f6f6f6] md:flex">
+      {!mobile ? <aside aria-label="Sidebar" className="hidden w-[240px] shrink-0 flex-col border-r border-border bg-[#f6f6f6] md:flex">
         <div className="flex h-14 items-center px-4">{wordmark}</div>
         {navigation}
-      </aside>
-      <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
+      </aside> : <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
         <SheetContent
           side="left"
-          className="eidos-settings w-[224px] gap-0 bg-[#f6f6f6]"
+          className="eidos-settings eidos-v2 h-dvh w-[min(85vw,280px)] gap-0 bg-[#f6f6f6] pb-[env(safe-area-inset-bottom)]"
           aria-describedby={undefined}
+          onEscapeKeyDown={event => { if (document.activeElement?.closest('[data-chat-rename]')) event.preventDefault(); }}
+          onCloseAutoFocus={event => { event.preventDefault(); menuButton.current?.focus(); }}
         >
           <SheetHeader className="h-14 justify-center">
-            <SheetTitle className="sr-only">Navigation</SheetTitle>
+            <SheetTitle className="sr-only">Chats and navigation</SheetTitle>
             {wordmark}
           </SheetHeader>
           {navigation}
         </SheetContent>
-      </Sheet>
+      </Sheet>}
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex h-12 shrink-0 items-center gap-3 border-b border-border px-2 md:hidden">
           <Button
             aria-label="Open navigation"
+            ref={menuButton}
             aria-expanded={menuOpen}
             variant="ghost"
             size="icon-sm"

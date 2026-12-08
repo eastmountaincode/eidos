@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowUp, FileText, LoaderCircle, Paperclip, RotateCcw, X } from 'lucide-react';
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { useChatConversation } from './useChatConversation';
 import { ChatModelPicker } from './ChatModelPicker';
 import { turnSettings } from '@/lib/chat-settings';
@@ -12,7 +12,7 @@ import { ChatAttachments } from './ChatAttachments';
 import { useChatScroll } from './useChatScroll';
 import { ChatMarkdown } from './ChatMarkdown';
 
-export function ChatInterface({ conversationId = 'main', navigation }: { conversationId?: string; navigation?: ReactNode }) {
+export function ChatInterface({ conversationId = 'main' }: { conversationId?: string }) {
   const draftKey = `eidos-chat-draft:${conversationId}`;
   const [draft, setDraft] = useState('');
   const chat = useChatConversation(conversationId);
@@ -75,11 +75,6 @@ export function ChatInterface({ conversationId = 'main', navigation }: { convers
       onDragLeave={(event) => { event.preventDefault(); if (--dragDepth.current <= 0) { dragDepth.current = 0; setDragging(false); } }}
       onDrop={(event) => { event.preventDefault(); dragDepth.current = 0; setDragging(false); if (!local && !pending && !chat.sending) attachments.add(Array.from(event.dataTransfer.files)); }}>
       {dragging ? <div className="pointer-events-none absolute inset-3 z-10 grid place-items-center rounded-md border border-dashed border-foreground bg-background/95 text-sm">Drop files here</div> : null}
-      <header className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-border bg-background px-4 sm:px-7">
-        {navigation || <h1 className="text-sm font-semibold text-foreground">Chat</h1>}
-        {chat.loaded && !selectedOnline ? <span className="text-[12px] text-muted-foreground">{local ? 'Local runner offline' : 'Agent offline'}</span> : null}
-      </header>
-
       <div className="eidos-v2-scroll min-h-0 flex-1 overflow-y-auto px-4 sm:px-8" ref={scrollRef}
         role="log" aria-label="Conversation" aria-live="polite" aria-relevant="additions text">
         <div ref={contentRef} className="flex min-h-full flex-col">
@@ -130,6 +125,7 @@ export function ChatInterface({ conversationId = 'main', navigation }: { convers
       </div>
 
       <div className="eidos-v2-composer shrink-0 bg-background px-3 pt-2 sm:px-7">
+        {chat.loaded && !selectedOnline ? <p role="status" className="mx-auto mb-2 max-w-[800px] px-2 text-[12px] text-muted-foreground">{local ? 'Local runner offline' : 'Agent offline'}</p> : null}
         {chat.error ? <p className="mx-auto mb-3 max-w-[800px] px-2 text-[13px] text-destructive" role="alert">{chat.error}</p> : null}
         {attachments.error ? <p className="mx-auto mb-2 max-w-[800px] px-2 text-[12px] text-destructive" role="alert">{attachments.error}</p> : null}
         {localFilesBlocked ? <p className="mx-auto mb-2 max-w-[800px] px-2 text-[12px] text-destructive" role="alert">Remove the files or choose a hosted model. Qwen9 file support is not connected yet.</p> : null}
