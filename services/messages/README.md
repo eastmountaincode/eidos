@@ -79,8 +79,12 @@ from imported names. A sync preserves them; “Use imported name” removes the
 portal override. Apply `apps/api/message_contact_names.sql` before deploying
 this version of the Worker. It is an additive, idempotent migration.
 
-Set `CODEX_BINARY` in the mini's `.eidos/.env` to the same executable used by
-`ai.eidos.web-chat`; otherwise an older CLI on PATH may reject current models.
+Set `EIDOS_SUMMARY_CODEX_BINARY` in the mini's `.eidos/.env` to the Codex
+executable verified with `EIDOS_SUMMARY_MODEL`, then restart
+`ai.eidos.message-summaries` after changing either setting. The summary service
+falls back to the shared `CODEX_BINARY` when no summary-specific binary is set.
+GPT-6.2 Sol was verified on the mini with Codex CLI 0.171.0. CLI 0.159.3
+rejected that model on the same ChatGPT account.
 
 Summaries run only after an explicit request. The portal reads existing status
 when opening a tab, shows the selected summary window, and lets the user retry a
